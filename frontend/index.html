@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduGenie AI</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>🎓 EduGenie AI</h1>
+
+    <label><b>Select Subject</b></label>
+    <select id="subject">
+        <option value="General">General</option>
+        <option value="Mathematics">Mathematics</option>
+        <option value="Science">Science</option>
+        <option value="Programming">Programming</option>
+        <option value="History">History</option>
+    </select>
+
+    <br><br>
+
+    <textarea
+        id="question"
+        placeholder="Ask anything..."
+        rows="6"></textarea>
+
+    <br><br>
+
+    <button onclick="askAI()">
+        Ask Gemini
+    </button>
+
+    <button onclick="clearChat()">
+        Clear Chat
+    </button>
+
+    <h3>Answer</h3>
+
+    <div id="answer"></div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="script.js"></script>
+
+</body>
+</html>
