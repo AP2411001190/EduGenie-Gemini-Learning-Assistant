@@ -15,30 +15,6 @@ function renderAnswer(markdown) {
         : html;
 }
 
-async function readApiResponse(response) {
-    const contentType = response.headers.get("content-type") || "";
-    const body = await response.text();
-
-    if (!contentType.toLowerCase().includes("application/json")) {
-        if (response.status === 502 || response.status === 503 || response.status === 504) {
-            throw new Error("EduGenie's server is temporarily unavailable or waking up. Wait 30 seconds and try again. If this continues, check Render Logs.");
-        }
-        throw new Error(`The server returned an unexpected response (HTTP ${response.status}), not JSON. Check Render Logs.`);
-    }
-
-    let data;
-    try {
-        data = JSON.parse(body);
-    } catch {
-        throw new Error("EduGenie received an unreadable response from the server. Please try again.");
-    }
-
-    if (!response.ok) {
-        throw new Error(data.detail || `Request failed (HTTP ${response.status}).`);
-    }
-    return data;
-}
-
 async function askAI() {
     const question = questionInput.value.trim();
     if (!question) {
@@ -53,16 +29,13 @@ async function askAI() {
     statusElement.textContent = "EduGenie is preparing your answer…";
     answerElement.textContent = "Thinking through your question…";
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000);
-
     try {
-        const response = await fetch(
-            `/ask?question=${encodeURIComponent(finalQuestion)}`,
-            { signal: controller.signal }
-        );
-        const data = await readApiResponse(response);
+        const response = await fetch(`/ask?question=${encodeURIComponent(finalQuestion)}`);
+        const data = await response.json();
 
+        if (!response.ok) {
+            throw new Error(data.detail || "The request could not be completed.");
+        }
         if (typeof data.answer !== "string" || !data.answer.trim()) {
             throw new Error("EduGenie returned an empty answer. Please try again.");
         }
@@ -73,13 +46,9 @@ async function askAI() {
         localStorage.setItem("edugenie:lastAnswer", data.answer);
         localStorage.setItem("edugenie:lastSubject", subjectInput.value);
     } catch (error) {
-        const message = error.name === "AbortError"
-            ? "This request timed out after 30 seconds. Please try again; if it repeats, check Render Logs."
-            : (error.message || "Unable to connect. Please try again.");
-        answerElement.textContent = message;
-        statusElement.textContent = "Request failed";
+        answerElement.textContent = error.message || "Unable to connect. Please try again.";
+        statusElement.textContent = "Something went wrong";
     } finally {
-        clearTimeout(timeoutId);
         askButton.disabled = false;
         askButton.innerHTML = 'Ask EduGenie <span aria-hidden="true">→</span>';
     }

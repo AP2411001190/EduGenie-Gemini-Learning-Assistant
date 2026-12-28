@@ -7,22 +7,20 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from google import genai
-from google.genai import types
 
 load_dotenv()
 logger = logging.getLogger("edugenie")
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIR = BASE_DIR / "frontend"
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
-GEMINI_TIMEOUT_MS = 20_000
 
 app = FastAPI(
     title="EduGenie API",
     description="An AI-powered learning assistant.",
-    version="1.0.1",
+    version="1.0.0",
 )
 
+# Serve the web app and API from the same Render service.
 if FRONTEND_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
@@ -37,12 +35,13 @@ def home():
 
 @app.get("/health", tags=["health"])
 def health():
+    """Lightweight health check that does not call the Gemini API."""
     return {"status": "ok"}
 
 
 @app.get("/ask", tags=["learning"])
 def ask(question: str = Query(..., min_length=1, max_length=4000)):
-    """Answer a student's question with a bounded Gemini request time."""
+    """Answer a student's question using Google Gemini."""
     cleaned_question = question.strip()
     if not cleaned_question:
         raise HTTPException(status_code=422, detail="Question cannot be blank.")
@@ -52,32 +51,22 @@ def ask(question: str = Query(..., min_length=1, max_length=4000)):
         logger.error("GEMINI_API_KEY is not configured.")
         raise HTTPException(
             status_code=503,
-            detail="AI service is not configured. Add GEMINI_API_KEY in Render Environment settings.",
+            detail="The AI service is not configured. Please try again later.",
         )
 
     try:
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
-        )
+        client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model=GEMINI_MODEL,
+            model="gemini-flash-latest",
             contents=cleaned_question,
         )
         answer = response.text
         if not answer:
             raise ValueError("Gemini returned an empty response.")
-        return {"model": GEMINI_MODEL, "question": cleaned_question, "answer": answer}
-    except Exception as exc:
-        # Keep the full exception in Render logs, but return a safe and actionable message.
-        logger.exception("Gemini request failed (%s).", type(exc).__name__)
-        error_name = type(exc).__name__.lower()
-        if "timeout" in error_name or "deadline" in error_name:
-            detail = "Gemini took too long to respond. Please try again in a moment."
-        elif "permission" in error_name or "unauthorized" in error_name:
-            detail = "Gemini rejected the API key. Check GEMINI_API_KEY in Render."
-        elif "resourceexhausted" in error_name or "quota" in str(exc).lower():
-            detail = "Gemini API quota or rate limit reached. Please try again later."
-        else:
-            detail = "Gemini could not answer right now. Check the Render logs for the exact API error."
-        raise HTTPException(status_code=503, detail=detail) from exc
+        return {"model": "gemini-flash-latest", "question": cleaned_question, "answer": answer}
+    except Exception:
+        logger.exception("Gemini request failed.")
+        raise HTTPException(
+            status_code=503,
+            detail="EduGenie could not generate an answer right now. Please try again.",
+        )
