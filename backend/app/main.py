@@ -57,13 +57,13 @@ def ask(question: str = Query(..., min_length=1, max_length=4000)):
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model="gemini-flash-latest",
+            model="gemini-3.8-flash",
             contents=cleaned_question,
         )
         answer = response.text
         if not answer:
             raise ValueError("Gemini returned an empty response.")
-        return {"model": "gemini-flash-latest", "question": cleaned_question, "answer": answer}
+        return {"model": "gemini-3.8-flash", "question": cleaned_question, "answer": answer}
     except Exception:
         logger.exception("Gemini request failed.")
         raise HTTPException(
