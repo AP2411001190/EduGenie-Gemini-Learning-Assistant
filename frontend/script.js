@@ -29,12 +29,19 @@ async function askAI() {
     statusElement.textContent = "EduGenie is preparing your answer…";
     answerElement.textContent = "Thinking through your question…";
 
+    // The server has a 20-second Gemini timeout; this is a final browser-side safeguard.
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+
     try {
-        const response = await fetch(`/ask?question=${encodeURIComponent(finalQuestion)}`);
+        const response = await fetch(
+            `/ask?question=${encodeURIComponent(finalQuestion)}`,
+            { signal: controller.signal }
+        );
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.detail || "The request could not be completed.");
+            throw new Error(data.detail || `Request failed (HTTP ${response.status}).`);
         }
         if (typeof data.answer !== "string" || !data.answer.trim()) {
             throw new Error("EduGenie returned an empty answer. Please try again.");
@@ -46,9 +53,13 @@ async function askAI() {
         localStorage.setItem("edugenie:lastAnswer", data.answer);
         localStorage.setItem("edugenie:lastSubject", subjectInput.value);
     } catch (error) {
-        answerElement.textContent = error.message || "Unable to connect. Please try again.";
-        statusElement.textContent = "Something went wrong";
+        const message = error.name === "AbortError"
+            ? "This request timed out. Please try again. If it keeps happening, check the Render logs."
+            : (error.message || "Unable to connect. Please try again.");
+        answerElement.textContent = message;
+        statusElement.textContent = "Request failed";
     } finally {
+        clearTimeout(timeoutId);
         askButton.disabled = false;
         askButton.innerHTML = 'Ask EduGenie <span aria-hidden="true">→</span>';
     }
