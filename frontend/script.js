@@ -1,60 +1,81 @@
+const questionInput = document.getElementById("question");
+const subjectInput = document.getElementById("subject");
+const answerElement = document.getElementById("answer");
+const statusElement = document.getElementById("status");
+const askButton = document.getElementById("ask-button");
+
+function renderAnswer(markdown) {
+    const html = window.marked
+        ? window.marked.parse(markdown)
+        : String(markdown).replace(/[&<>"]/g, (character) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
+        })[character]);
+    answerElement.innerHTML = window.DOMPurify
+        ? window.DOMPurify.sanitize(html)
+        : html;
+}
+
 async function askAI() {
-
-    const subject = document.getElementById("subject").value;
-    const question = document.getElementById("question").value;
-    const answerDiv = document.getElementById("answer");
-
-    if (question.trim() === "") {
-        alert("Please enter a question.");
+    const question = questionInput.value.trim();
+    if (!question) {
+        statusElement.textContent = "Please enter a question first.";
+        questionInput.focus();
         return;
     }
 
-    answerDiv.innerHTML = "Thinking...";
-
-    const finalQuestion =
-        "Subject: " + subject + "\n\nQuestion: " + question;
+    const finalQuestion = `Subject: ${subjectInput.value}\n\nQuestion: ${question}`;
+    askButton.disabled = true;
+    askButton.textContent = "Thinking…";
+    statusElement.textContent = "EduGenie is preparing your answer…";
+    answerElement.textContent = "Thinking through your question…";
 
     try {
-
-        const response = await fetch(
-            `http://127.0.0.1:8000/ask?question=${encodeURIComponent(finalQuestion)}`
-        );
-
+        const response = await fetch(`/ask?question=${encodeURIComponent(finalQuestion)}`);
         const data = await response.json();
 
-        answerDiv.innerHTML = marked.parse(data.answer);
+        if (!response.ok) {
+            throw new Error(data.detail || "The request could not be completed.");
+        }
+        if (typeof data.answer !== "string" || !data.answer.trim()) {
+            throw new Error("EduGenie returned an empty answer. Please try again.");
+        }
 
-        // Save last chat
-        localStorage.setItem("lastQuestion", question);
-        localStorage.setItem("lastAnswer", data.answer);
-
+        renderAnswer(data.answer);
+        statusElement.textContent = `Answered with ${data.model || "Gemini"}`;
+        localStorage.setItem("edugenie:lastQuestion", question);
+        localStorage.setItem("edugenie:lastAnswer", data.answer);
+        localStorage.setItem("edugenie:lastSubject", subjectInput.value);
     } catch (error) {
-
-        answerDiv.innerHTML = "Error connecting to backend.";
-
+        answerElement.textContent = error.message || "Unable to connect. Please try again.";
+        statusElement.textContent = "Something went wrong";
+    } finally {
+        askButton.disabled = false;
+        askButton.innerHTML = 'Ask EduGenie <span aria-hidden="true">→</span>';
     }
-
-}
-
-window.onload = function () {
-
-    const lastQuestion = localStorage.getItem("lastQuestion");
-    const lastAnswer = localStorage.getItem("lastAnswer");
-
-    if (lastQuestion && lastAnswer) {
-
-        document.getElementById("question").value = lastQuestion;
-        document.getElementById("answer").innerHTML = marked.parse(lastAnswer);
-
-    }
-
 }
 
 function clearChat() {
+    questionInput.value = "";
+    answerElement.innerHTML = '<p class="empty-state">Your explanation will appear here. Start by asking a question above.</p>';
+    statusElement.textContent = "Ready when you are";
+    localStorage.removeItem("edugenie:lastQuestion");
+    localStorage.removeItem("edugenie:lastAnswer");
+    localStorage.removeItem("edugenie:lastSubject");
+    questionInput.focus();
+}
 
-    localStorage.clear();
+document.getElementById("ask-button").addEventListener("click", askAI);
+document.getElementById("clear-button").addEventListener("click", clearChat);
+questionInput.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") askAI();
+});
 
-    document.getElementById("question").value = "";
-    document.getElementById("answer").innerHTML = "";
-
+const savedQuestion = localStorage.getItem("edugenie:lastQuestion");
+const savedAnswer = localStorage.getItem("edugenie:lastAnswer");
+const savedSubject = localStorage.getItem("edugenie:lastSubject");
+if (savedQuestion && savedAnswer) {
+    questionInput.value = savedQuestion;
+    if (savedSubject) subjectInput.value = savedSubject;
+    renderAnswer(savedAnswer);
+    statusElement.textContent = "Restored your previous answer";
 }
